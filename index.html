@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gia Phả — Lưu Giữ Cội Nguồn</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Heritage Header -->
+    <header class="site-header">
+      <div class="header-left">
+        <button id="btnClanSettings" class="clan-seal" title="Thông tin dòng họ" aria-label="Thông tin dòng họ">
+          <span class="seal-char">譜</span>
+        </button>
+        <div class="header-titles">
+          <div class="clan-name-row">
+            <h1 id="clanNameDisplay" class="clan-name">Gia Phả Họ Nguyễn Văn</h1>
+            <button id="btnEditClanInline" class="icon-btn subtle" data-auth-edit title="Chỉnh sửa thông tin dòng họ" aria-label="Chỉnh sửa thông tin dòng họ">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </button>
+          </div>
+          <p id="clanSubtitleDisplay" class="clan-subtitle">Chi nhánh Đường Lâm, Sơn Tây · Uống nước nhớ nguồn</p>
+        </div>
+      </div>
+
+      <div class="header-stats" id="headerStats" aria-label="Thống kê dòng họ"></div>
+
+      <div class="header-actions">
+        <button id="btnLangToggle" class="btn btn-ghost btn-sm" title="Switch language">VI / EN</button>
+        <button id="btnDataMenu" class="btn btn-outline btn-sm">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span data-i18n="dataBtn">Dữ liệu</span>
+        </button>
+        <button id="btnAddMemberTop" class="btn btn-primary btn-sm" data-auth-edit>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span data-i18n="addMember">Thêm thành viên</span>
+        </button>
+        <button id="btnLoginTop" class="btn btn-primary btn-sm" data-auth-guest>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span data-i18n="loginBtn">Đăng nhập</span>
+        </button>
+        <button id="btnLogoutTop" class="btn btn-outline btn-sm" data-auth-edit title="Đăng xuất">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span data-i18n="logoutBtn">Đăng xuất</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Navigation Tabs -->
+    <nav class="main-nav" aria-label="Điều hướng chính">
+      <div class="nav-tabs" role="tablist">
+        <button class="nav-tab active" role="tab" aria-selected="true" data-view="tree">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><rect x="2" y="18" width="6" height="4" rx="1"/><rect x="16" y="18" width="6" height="4" rx="1"/><path d="M12 6v6M5 18v-3a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/></svg>
+          <span data-i18n="tabTree">Cây Gia Phả</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="directory">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span data-i18n="tabDirectory">Danh Bạ</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="calendar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span data-i18n="tabCalendar">Ngày Giỗ & Sự Kiện</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="kinship">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5L15.5 15.5"/><path d="M15 6h3a2 2 0 0 1 2 2v3"/></svg>
+          <span data-i18n="tabKinship">Xưng Hô</span>
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-view="chronicle">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span data-i18n="tabChronicle">Phả Ký</span>
+        </button>
+      </div>
+      <div class="save-indicator" id="authModeIndicator" aria-live="polite">
+        <span class="save-dot" id="authStatusDot"></span>
+        <span id="authStatusText">Chỉ xem</span>
+      </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- VIEW 1: Interactive Family Tree -->
+      <section id="view-tree" class="view-section active" aria-label="Cây Gia Phả">
+        <div class="tree-toolbar">
+          <div class="toolbar-group search-group">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="treeSearch" placeholder="Tìm thành viên theo tên, tự, chi..." data-i18n-placeholder="searchTreePlaceholder" autocomplete="off" />
+            <div id="treeSearchResults" class="search-dropdown hidden"></div>
+          </div>
+
+          <div class="toolbar-group filters-group">
+            <select id="treeBranchFilter" aria-label="Lọc theo chi">
+              <option value="all" data-i18n="allBranches">Tất cả các chi</option>
+            </select>
+            <select id="treeGenFilter" aria-label="Lọc theo đời">
+              <option value="all" data-i18n="allGens">Tất cả các đời</option>
+            </select>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggleSpouses" checked />
+              <span data-i18n="showSpouses">Hiện dâu/rể</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggleCompact" />
+              <span data-i18n="compactMode">Thu gọn thẻ</span>
+            </label>
+          </div>
+
+          <div class="toolbar-group actions-group">
+            <button id="btnFocusClear" class="btn btn-outline btn-xs hidden" data-i18n="showFullTree">Xem toàn tộc</button>
+            <button id="btnExpandAll" class="icon-btn" title="Mở rộng tất cả" aria-label="Mở rộng tất cả">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
+            <button id="btnCollapseGen2" class="icon-btn" title="Thu gọn nhánh" aria-label="Thu gọn nhánh">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
+            <div class="zoom-controls">
+              <button id="btnZoomOut" class="icon-btn" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+              <span id="zoomLabel" class="zoom-label">100%</span>
+              <button id="btnZoomIn" class="icon-btn" title="Phóng to" aria-label="Phóng to">+</button>
+              <button id="btnFitScreen" class="icon-btn" title="Vừa màn hình" aria-label="Vừa màn hình">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="treeViewport" class="tree-viewport">
+          <div id="treeStage" class="tree-stage">
+            <svg id="treeEdges" class="tree-edges"></svg>
+            <div id="treeNodes" class="tree-nodes"></div>
+          </div>
+
+          <div class="tree-legend">
+            <span class="legend-item"><span class="legend-dot male"></span><span data-i18n="legendMale">Nam (Chính tộc)</span></span>
+            <span class="legend-item"><span class="legend-dot female"></span><span data-i18n="legendFemale">Nữ (Chính tộc)</span></span>
+            <span class="legend-item"><span class="legend-line spouse"></span><span data-i18n="legendSpouse">Vợ / Chồng</span></span>
+            <span class="legend-item"><span class="legend-deceased">✦</span><span data-i18n="legendDeceased">Đã mất</span></span>
+          </div>
+
+          <div id="focusBanner" class="focus-banner hidden"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Directory Table -->
+      <section id="view-directory" class="view-section" aria-label="Danh bạ thành viên">
+        <div class="section-container">
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title" data-i18n="directoryTitle">Danh Bạ Thành Viên</h2>
+              <p class="section-desc" id="directoryCountText">Hiển thị toàn bộ thành viên trong gia phả</p>
+            </div>
+            <button id="btnAddMemberDir" class="btn btn-primary btn-sm" data-auth-edit>
+              <span data-i18n="addMember">+ Thêm thành viên</span>
+            </button>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="dirSearch" class="input-field" placeholder="Tìm tên, nghề nghiệp, quê quán..." data-i18n-placeholder="dirSearchPlaceholder" />
+            <select id="dirGenFilter" class="input-field"><option value="all" data-i18n="allGens">Tất cả các đời</option></select>
+            <select id="dirBranchFilter" class="input-field"><option value="all" data-i18n="allBranches">Tất cả các chi</option></select>
+            <select id="dirGenderFilter" class="input-field">
+              <option value="all" data-i18n="allGenders">Tất cả giới tính</option>
+              <option value="male" data-i18n="male">Nam</option>
+              <option value="female" data-i18n="female">Nữ</option>
+            </select>
+            <select id="dirStatusFilter" class="input-field">
+              <option value="all" data-i18n="allStatuses">Mọi trạng thái</option>
+              <option value="living" data-i18n="living">Còn sống</option>
+              <option value="deceased" data-i18n="deceased">Đã mất</option>
+            </select>
+            <select id="dirRoleFilter" class="input-field">
+              <option value="all" data-i18n="allRoles">Chính tộc & Dâu/Rể</option>
+              <option value="blood" data-i18n="bloodMember">Chính tộc</option>
+              <option value="spouse" data-i18n="spouseMember">Dâu / Rể</option>
+            </select>
+          </div>
+
+          <div class="table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-sort="fullName" class="sortable"><span data-i18n="colName">Họ và tên</span></th>
+                  <th data-sort="generation" class="sortable"><span data-i18n="colGen">Đời</span></th>
+                  <th data-sort="branch" class="sortable"><span data-i18n="colBranch">Chi / Nhánh</span></th>
+                  <th data-i18n="colRole">Vai trò</th>
+                  <th data-sort="birthYear" class="sortable"><span data-i18n="colYears">Năm sinh – mất</span></th>
+                  <th data-i18n="colStatus">Trạng thái</th>
+                  <th data-i18n="colLocation">Quê quán / Nghề nghiệp</th>
+                  <th class="col-actions" data-i18n="colActions">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="directoryTableBody"></tbody>
+            </table>
+            <div id="directoryEmpty" class="empty-state hidden" data-i18n="noMatch">Không tìm thấy thành viên phù hợp.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Memorial Calendar & Events -->
+      <section id="view-calendar" class="view-section" aria-label="Ngày giỗ và sự kiện">
+        <div class="section-container">
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title" data-i18n="calendarTitle">Lịch Ngày Giỗ & Sự Kiện Dòng Họ</h2>
+              <p class="section-desc" id="todayLunarText"></p>
+            </div>
+            <button id="btnAddEvent" class="btn btn-primary btn-sm" data-auth-edit>
+              <span data-i18n="addEvent">+ Thêm sự kiện</span>
+            </button>
+          </div>
+
+          <div class="calendar-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3 data-i18n="memorialHeading">Ngày Giỗ Tổ Tiên (Âm Lịch)</h3>
+                <span class="badge badge-cinnabar" id="memorialCountBadge">0</span>
+              </div>
+              <div id="memorialList" class="memorial-list"></div>
+            </div>
+
+            <div class="calendar-side">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <h3 data-i18n="eventsHeading">Sự Kiện Dòng Họ</h3>
+                  <span class="badge badge-gold" id="eventsCountBadge">0</span>
+                </div>
+                <div id="eventsList" class="events-list"></div>
+              </div>
+
+              <div class="panel-card converter-card">
+                <div class="panel-header">
+                  <h3 data-i18n="lunarConverterTitle">Đổi Lịch Dương – Âm</h3>
+                </div>
+                <div class="converter-body">
+                  <label class="field-label" data-i18n="pickSolarDate">Chọn ngày dương lịch</label>
+                  <input type="date" id="converterSolarInput" class="input-field" />
+                  <div id="converterResult" class="converter-result"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Vietnamese Kinship Calculator (Xưng Hô) -->
+      <section id="view-kinship" class="view-section" aria-label="Tra cứu xưng hô">
+        <div class="section-container">
+          <div class="section-header-row">
+            <div>
+              <h2 class="section-title" data-i18n="kinshipTitle">Tra Cứu Xưng Hô</h2>
+              <p class="section-desc" data-i18n="kinshipDesc">Chọn hai thành viên để tìm tổ tiên chung gần nhất và cách xưng hô chuẩn tiếng Việt.</p>
+            </div>
+          </div>
+
+          <div class="panel-card kinship-picker-card">
+            <div class="kinship-selects">
+              <div class="kinship-slot">
+                <label class="field-label" for="kinPersonA" data-i18n="personA">Người thứ nhất (A)</label>
+                <select id="kinPersonA" class="input-field"></select>
+              </div>
+              <button id="btnSwapKin" class="btn btn-outline icon-round" title="Đổi chỗ" aria-label="Đổi chỗ">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              </button>
+              <div class="kinship-slot">
+                <label class="field-label" for="kinPersonB" data-i18n="personB">Người thứ hai (B)</label>
+                <select id="kinPersonB" class="input-field"></select>
+              </div>
+            </div>
+          </div>
+
+          <div id="kinshipResultArea" class="kinship-result-area"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Chronicle & Family Charter (Phả Ký) -->
+      <section id="view-chronicle" class="view-section" aria-label="Phả ký và gia huấn">
+        <div class="section-container chronicle-container">
+          <div class="section-header-row no-print">
+            <div>
+              <h2 class="section-title" data-i18n="chronicleTitle">Phả Ký & Gia Huấn</h2>
+              <p class="section-desc" data-i18n="chronicleDesc">Lời tựa, lịch sử dòng họ và những lời răn dạy cho con cháu muôn đời.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btnEditChronicle" class="btn btn-outline btn-sm" data-auth-edit data-i18n="editChronicle">Chỉnh sửa phả ký</button>
+              <button id="btnPrintChronicle" class="btn btn-primary btn-sm" data-i18n="printPage">In gia phả</button>
+            </div>
+          </div>
+
+          <article id="chronicleDocument" class="scroll-document"></article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Slide-over Member Detail Drawer -->
+    <aside id="memberDrawer" class="drawer hidden" aria-label="Chi tiết thành viên">
+      <div class="drawer-backdrop" id="drawerBackdrop"></div>
+      <div class="drawer-panel">
+        <div class="drawer-header">
+          <h3 id="drawerTitle">Chi tiết thành viên</h3>
+          <button id="btnCloseDrawer" class="icon-btn" aria-label="Đóng">✕</button>
+        </div>
+        <div id="drawerBody" class="drawer-body"></div>
+      </div>
+    </aside>
+
+    <!-- Generic Modal Container -->
+    <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div id="modalDialog" class="modal-dialog">
+        <div class="modal-header">
+          <h3 id="modalTitle"></h3>
+          <button id="btnCloseModal" class="icon-btn" aria-label="Đóng">✕</button>
+        </div>
+        <div id="modalBody" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Data Dropdown Popover -->
+    <div id="dataMenuPopover" class="popover-menu hidden">
+      <button class="popover-item" id="actExportJson">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span data-i18n="exportJson">Xuất file sao lưu (.json)</span>
+      </button>
+      <button class="popover-item" id="actImportJson" data-auth-edit>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span data-i18n="importJson">Nhập file sao lưu (.json)</span>
+      </button>
+      <button class="popover-item" id="actPrintTree">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        <span data-i18n="printTree">In gia phả / Lưu PDF</span>
+      </button>
+      <div class="popover-divider" data-auth-edit></div>
+      <button class="popover-item" id="actClanInfo" data-auth-edit>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span data-i18n="clanSettings">Thông tin dòng họ</span>
+      </button>
+      <button class="popover-item" id="actChangePassword" data-auth-edit>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span data-i18n="changePassword">Đổi mật khẩu quản trị</span>
+      </button>
+      <button class="popover-item" id="actResetSample" data-auth-edit>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        <span data-i18n="resetSample">Khôi phục dữ liệu mẫu</span>
+      </button>
+      <button class="popover-item danger" id="actClearAll" data-auth-edit>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        <span data-i18n="startFresh">Tạo gia phả mới (xóa mẫu)</span>
+      </button>
+    </div>
+
+    <input type="file" id="hiddenImportInput" accept=".json,application/json" class="hidden" />
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="lunar.js"></script>
+  <script src="sample-data.js"></script>
+  <script src="i18n.js"></script>
+  <script src="kinship.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
