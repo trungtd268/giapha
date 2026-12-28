@@ -123,6 +123,35 @@ body.is-authenticated [data-auth-guest] {
   line-height: 1.5;
 }
 
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap .input-field {
+  padding-right: 40px;
+}
+
+.pw-toggle-btn {
+  position: absolute;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pw-toggle-btn:hover {
+  background: var(--gold-soft);
+  color: var(--ink);
+}
+
 .app-shell {
   display: flex;
   flex-direction: column;
