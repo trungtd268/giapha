@@ -308,7 +308,7 @@ def handle_api(sock, req, client_ip)
 
   # CSRF protection on state-changing requests
   if %w[POST PUT PATCH DELETE].include?(method) && !same_origin_ok?(req[:headers])
-    return send_json(sock, 403, 'Forbidden', { error: 'Origin không hợp lệ (chặn CSRF).' })
+    return send_json(sock, 403, 'Forbidden', { error: 'Yêu cầu không hợp lệ.' })
   end
 
   case [method, path]
@@ -395,10 +395,8 @@ def handle_api(sock, req, client_ip)
             retryAfter: locked_for
           })
         end
-        attempts_left = MAX_LOGIN_ATTEMPTS - ($lockouts[client_ip]&.dig(:attempts) || 0)
         return send_json(sock, 401, 'Unauthorized', {
-          error: "Tên đăng nhập hoặc mật khẩu không đúng (còn #{attempts_left} lần thử).",
-          attemptsLeft: attempts_left
+          error: 'Tên đăng nhập hoặc mật khẩu không đúng.'
         })
       end
 

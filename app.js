@@ -181,19 +181,18 @@
   }
 
   function openSetupAdminModal(onSuccess) {
-    openModal('Thiết lập tài khoản quản trị (Server)', `
+    openModal('Thiết lập tài khoản quản trị', `
       <form id="setupAdminForm" autocomplete="off">
         <div class="auth-hint-box">
-          Server chưa có tài khoản quản trị. Vui lòng tạo tên đăng nhập và mật khẩu mạnh — thông tin xác thực được lưu băm <strong>PBKDF2-SHA-256</strong> trong <code>data/auth.json</code> trên server.
+          Chưa có tài khoản quản trị. Vui lòng tạo tên đăng nhập và mật khẩu để bảo vệ quyền chỉnh sửa gia phả.
         </div>
         <div id="setupError" class="auth-error hidden"></div>
         <div class="form-field" style="margin-bottom:12px;">
           <label class="field-label" for="setupUser">Tên đăng nhập quản trị</label>
           <input required minlength="3" class="input-field" id="setupUser" placeholder="Nhập tên đăng nhập..." autocomplete="username" />
         </div>
-        ${passwordFieldHtml('setupPass', 'Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)', 'new-password', 'Nhập mật khẩu mạnh...')}
+        ${passwordFieldHtml('setupPass', 'Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)', 'new-password', 'Nhập mật khẩu...')}
         ${passwordFieldHtml('setupConfirm', 'Xác nhận mật khẩu', 'new-password', 'Nhập lại mật khẩu...')}
-        <p class="auth-note">Mật khẩu không bao giờ được lưu dạng văn bản thuần và không thể vượt qua bằng DevTools trình duyệt.</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" id="setupCancel">${escapeHtml(t('cancel'))}</button>
           <button type="submit" class="btn btn-primary" id="setupSubmit">Tạo tài khoản & Đăng nhập</button>
@@ -245,7 +244,7 @@
         toast(`Đã tạo tài khoản quản trị (${res.data.username}).`, 'success');
         if (typeof onSuccess === 'function') onSuccess();
       } catch {
-        errBox.textContent = 'Không kết nối được server. Hãy chạy ruby server.rb.';
+        errBox.textContent = 'Không thể kết nối tới máy chủ. Vui lòng thử lại sau.';
         errBox.classList.remove('hidden');
       }
     });
@@ -254,7 +253,7 @@
   async function openLoginModal(onSuccess) {
     await fetchAuthStatus();
     if (!state.serverAvailable) {
-      toast('Không kết nối được server Ruby (hãy chạy: ruby server.rb).', 'error');
+      toast('Không thể kết nối tới máy chủ. Vui lòng thử lại sau.', 'error');
       return;
     }
     if (!state.auth.configured) {
@@ -272,9 +271,8 @@
         ${passwordFieldHtml('loginPass', 'Mật khẩu', 'current-password', 'Nhập mật khẩu...')}
         <label class="toggle-chip" style="width:fit-content;">
           <input type="checkbox" id="loginRemember" />
-          <span>Ghi nhớ đăng nhập trên trình duyệt này (7 ngày)</span>
+          <span>Ghi nhớ đăng nhập</span>
         </label>
-        <p class="auth-note">Xác thực trực tiếp trên server cục bộ bằng cookie phiên <code>HttpOnly; SameSite=Strict</code> và băm PBKDF2-SHA-256. Mọi chỉnh sửa được lưu thẳng vào <code>data/giapha.json</code>.</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" id="loginCancel">${escapeHtml(t('cancel'))}</button>
           <button type="submit" class="btn btn-primary" id="loginSubmitBtn">${escapeHtml(t('loginBtn'))}</button>
@@ -393,7 +391,7 @@
         state.auth.username = res.data.username;
         closeModal();
         applyAuthUI();
-        toast('Đã đổi mật khẩu quản trị trên server thành công.', 'success');
+        toast('Đã cập nhật mật khẩu thành công.', 'success');
       } catch {
         errBox.textContent = 'Không kết nối được server.';
         errBox.classList.remove('hidden');
@@ -439,7 +437,7 @@
       }
       return true;
     } catch {
-      toast('Không kết nối được server để lưu dữ liệu (data/giapha.json).', 'error');
+      toast('Không thể lưu thay đổi. Vui lòng thử lại sau.', 'error');
       return false;
     }
   }
@@ -2200,7 +2198,7 @@
             localStorage.removeItem(LEGACY_LOCAL_DATA_KEY);
             applyAuthUI();
             refreshAll();
-            toast(`Đã đồng bộ ${state.data.members.length} thành viên lên server (data/giapha.json).`, 'success');
+            toast(`Đã đồng bộ ${state.data.members.length} thành viên lên hệ thống.`, 'success');
           }
         } catch {
           toast('Không thể đọc dữ liệu cũ từ trình duyệt.', 'error');
@@ -2400,7 +2398,7 @@
     applyAuthUI();
     refreshAll();
     if (!state.serverAvailable) {
-      toast('Đang xem dữ liệu mẫu ngoại tuyến. Chạy "ruby server.rb" để đồng bộ và đăng nhập.', 'info');
+      toast('Không thể kết nối tới máy chủ. Đang hiển thị dữ liệu mẫu.', 'info');
     }
   }
 
