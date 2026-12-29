@@ -12,8 +12,8 @@
   // ==================== STATE ====================
   const state = {
     data: clone(window.DEFAULT_GIAPHA_DATA),
-    auth: { configured: true, authenticated: false, username: null },
-    serverAvailable: true,
+    auth: { configured: false, authenticated: false, username: null },
+    serverAvailable: false,
     lang: localStorage.getItem('giapha_lang') || 'vi',
     activeView: 'tree',
     selectedId: null,
@@ -58,15 +58,22 @@
       ...options
     };
     const res = await fetch(path, opts);
-    let json = {};
-    try { json = await res.json(); } catch { /* empty */ }
-    return { ok: res.ok, status: res.status, data: json };
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    let json = null;
+    if (ctype.includes('application/json')) {
+      try { json = await res.json(); } catch { json = null; }
+    }
+    return { ok: res.ok && json !== null, status: res.status, data: json || {} };
   }
 
   async function fetchAuthStatus() {
     try {
-      const res = await apiRequest('/api/auth/status', { method: 'GET' });
-      if (!res.ok) return;
+      const res = await apiRequest('api/auth/status', { method: 'GET' });
+      if (!res.ok || typeof res.data.configured !== 'boolean') {
+        state.serverAvailable = false;
+        state.auth = { configured: false, authenticated: false, username: null };
+        return;
+      }
       state.serverAvailable = true;
       state.auth = {
         configured: Boolean(res.data.configured),
@@ -81,8 +88,11 @@
 
   async function fetchServerData() {
     try {
-      const res = await apiRequest('/api/data', { method: 'GET' });
-      if (!res.ok) return;
+      const res = await apiRequest('api/data', { method: 'GET' });
+      if (!res.ok || typeof res.data.exists !== 'boolean') {
+        state.serverAvailable = false;
+        return;
+      }
       state.serverAvailable = true;
       if (res.data.exists && res.data.data && res.data.data.clan && Array.isArray(res.data.data.members)) {
         state.data = {
@@ -102,7 +112,7 @@
 
   async function logout() {
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' });
+      await apiRequest('api/auth/logout', { method: 'POST', body: '{}' });
     } catch {
       // ignore network errors during logout
     }
@@ -229,7 +239,7 @@
       }
 
       try {
-        const res = await apiRequest('/api/auth/setup', {
+        const res = await apiRequest('api/auth/setup', {
           method: 'POST',
           body: JSON.stringify({ username: u, password: p })
         });
@@ -294,7 +304,7 @@
       const remember = document.getElementById('loginRemember').checked;
 
       try {
-        const res = await apiRequest('/api/auth/login', {
+        const res = await apiRequest('api/auth/login', {
           method: 'POST',
           body: JSON.stringify({ username: u, password: p, remember })
         });
@@ -368,7 +378,7 @@
       }
 
       try {
-        const res = await apiRequest('/api/auth/change-password', {
+        const res = await apiRequest('api/auth/change-password', {
           method: 'POST',
           body: JSON.stringify({ newUsername: newUser, oldPassword: oldPass, newPassword: newPass })
         });
@@ -410,7 +420,7 @@
       return false;
     }
     try {
-      const res = await apiRequest('/api/data', {
+      const res = await apiRequest('api/data', {
         method: 'PUT',
         body: JSON.stringify({ data: state.data })
       });
