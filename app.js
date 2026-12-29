@@ -4,24 +4,16 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'giapha_app_v1';
-  const AUTH_STORAGE_KEY = 'giapha_auth_v1';
-  const AUTH_LOCKOUT_KEY = 'giapha_lockout_v1';
-  const SESSION_KEY = 'giapha_session_v1';
-  const PBKDF2_ITERATIONS = 100000;
-  const MAX_LOGIN_ATTEMPTS = 5;
-  const LOCKOUT_MS = 30 * 1000;
-  const SESSION_TTL_SHORT_MS = 8 * 60 * 60 * 1000;
-  const SESSION_TTL_LONG_MS = 7 * 24 * 60 * 60 * 1000;
+  const LEGACY_LOCAL_DATA_KEY = 'giapha_app_v1';
   const Lunar = window.LunarCalendar;
   const Kinship = window.Kinship;
   const I18N = window.GIAPHA_I18N;
 
   // ==================== STATE ====================
   const state = {
-    data: loadData(),
-    auth: loadAuthConfig(),
-    session: loadSession(),
+    data: clone(window.DEFAULT_GIAPHA_DATA),
+    auth: { configured: true, authenticated: false, username: null },
+    serverAvailable: true,
     lang: localStorage.getItem('giapha_lang') || 'vi',
     activeView: 'tree',
     selectedId: null,
@@ -39,214 +31,86 @@
     hasFittedOnce: false
   };
 
-  // ==================== AUTH HELPERS ====================
-  function randomSalt(len = 24) {
-    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    if (window.crypto && crypto.getRandomValues) {
-      const buf = new Uint8Array(len);
-      crypto.getRandomValues(buf);
-      return Array.from(buf, (b) => chars[b % chars.length]).join('');
-    }
-    let out = '';
-    for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
-    return out;
+  // ==================== SERVER API & AUTH ====================
+  function clearLegacyClientAuthStorage() {
+    ['giapha_auth_v1', 'giapha_lockout_v1', 'giapha_session_v1'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch { /* ignore */ }
+      try { sessionStorage.removeItem(k); } catch { /* ignore */ }
+    });
   }
 
-  function timingSafeEqual(a, b) {
-    const sa = String(a || '');
-    const sb = String(b || '');
-    let diff = sa.length ^ sb.length;
-    const len = Math.max(sa.length, sb.length);
-    for (let i = 0; i < len; i++) {
-      diff |= (sa.charCodeAt(i % (sa.length || 1)) ^ sb.charCodeAt(i % (sb.length || 1)));
-    }
-    return diff === 0 && sa.length === sb.length;
-  }
-
-  function bytesToHex(bytes) {
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  function simpleFallbackHash(str) {
-    let h1 = 0xdeadbeef ^ str.length;
-    let h2 = 0x41c6ce57 ^ str.length;
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-  }
-
-  async function hashPassword(password, salt, mode = 'auto') {
-    if (mode !== 'legacy-sha256' && mode !== 'fallback' && window.crypto && crypto.subtle) {
-      try {
-        const enc = new TextEncoder();
-        const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-        const bits = await crypto.subtle.deriveBits(
-          { name: 'PBKDF2', salt: enc.encode(salt), iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-          keyMaterial,
-          256
-        );
-        return `pbkdf2:${PBKDF2_ITERATIONS}:${bytesToHex(new Uint8Array(bits))}`;
-      } catch {
-        // Fall through to SHA-256 fallback if PBKDF2 is unavailable
-      }
-    }
-    const input = `${salt}:${password}`;
-    if (mode !== 'fallback' && window.crypto && crypto.subtle) {
-      try {
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-        return 'sha256:' + bytesToHex(new Uint8Array(digest));
-      } catch {
-        // Fallback below
-      }
-    }
-    return 'fb:' + simpleFallbackHash(input);
-  }
-
-  async function verifyPassword(password, auth) {
-    if (!auth || !auth.salt || !auth.hash) return false;
-    let candidate = '';
-    if (String(auth.hash).startsWith('pbkdf2:')) {
-      const parts = String(auth.hash).split(':');
-      const iters = Number(parts[1]) || PBKDF2_ITERATIONS;
-      if (window.crypto && crypto.subtle) {
-        const enc = new TextEncoder();
-        const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-        const bits = await crypto.subtle.deriveBits(
-          { name: 'PBKDF2', salt: enc.encode(auth.salt), iterations: iters, hash: 'SHA-256' },
-          keyMaterial,
-          256
-        );
-        candidate = `pbkdf2:${iters}:${bytesToHex(new Uint8Array(bits))}`;
-      }
-    } else if (String(auth.hash).startsWith('sha256:')) {
-      candidate = await hashPassword(password, auth.salt, 'legacy-sha256');
-    } else {
-      candidate = await hashPassword(password, auth.salt, 'fallback');
-    }
-    return timingSafeEqual(candidate, auth.hash);
-  }
-
-  function validatePasswordStrength(pw) {
-    if (!pw || pw.length < 8) return 'Mật khẩu phải có tối thiểu 8 ký tự.';
-    if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
-      return 'Mật khẩu cần có cả chữ cái và chữ số.';
-    }
-    return '';
-  }
-
-  function loadAuthConfig() {
+  function hasLegacyLocalData() {
     try {
-      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.username && parsed.salt && parsed.hash) return parsed;
+      const raw = localStorage.getItem(LEGACY_LOCAL_DATA_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Boolean(parsed && parsed.clan && Array.isArray(parsed.members));
+    } catch {
+      return false;
+    }
+  }
+
+  async function apiRequest(path, options = {}) {
+    const opts = {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options
+    };
+    const res = await fetch(path, opts);
+    let json = {};
+    try { json = await res.json(); } catch { /* empty */ }
+    return { ok: res.ok, status: res.status, data: json };
+  }
+
+  async function fetchAuthStatus() {
+    try {
+      const res = await apiRequest('/api/auth/status', { method: 'GET' });
+      if (!res.ok) return;
+      state.serverAvailable = true;
+      state.auth = {
+        configured: Boolean(res.data.configured),
+        authenticated: Boolean(res.data.authenticated),
+        username: res.data.username || null
+      };
+    } catch {
+      state.serverAvailable = false;
+      state.auth = { configured: false, authenticated: false, username: null };
+    }
+  }
+
+  async function fetchServerData() {
+    try {
+      const res = await apiRequest('/api/data', { method: 'GET' });
+      if (!res.ok) return;
+      state.serverAvailable = true;
+      if (res.data.exists && res.data.data && res.data.data.clan && Array.isArray(res.data.data.members)) {
+        state.data = {
+          clan: res.data.data.clan,
+          members: res.data.data.members,
+          events: Array.isArray(res.data.data.events) ? res.data.data.events : []
+        };
       }
     } catch {
-      // ignore
+      state.serverAvailable = false;
     }
-    return null;
-  }
-
-  function loadLockout() {
-    try {
-      const raw = localStorage.getItem(AUTH_LOCKOUT_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.attempts === 'number') return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return { attempts: 0, lockedUntil: 0 };
-  }
-
-  function saveLockout(info) {
-    try {
-      localStorage.setItem(AUTH_LOCKOUT_KEY, JSON.stringify(info));
-    } catch {
-      // ignore
-    }
-  }
-
-  function clearLockout() {
-    try {
-      localStorage.removeItem(AUTH_LOCKOUT_KEY);
-    } catch {
-      // ignore
-    }
-  }
-
-  function remainingLockoutSeconds() {
-    const info = loadLockout();
-    if (info.lockedUntil && info.lockedUntil > Date.now()) {
-      return Math.ceil((info.lockedUntil - Date.now()) / 1000);
-    }
-    return 0;
-  }
-
-  function recordFailedLogin() {
-    const info = loadLockout();
-    const attempts = info.attempts + 1;
-    if (attempts >= MAX_LOGIN_ATTEMPTS) {
-      saveLockout({ attempts: 0, lockedUntil: Date.now() + LOCKOUT_MS });
-      return Math.ceil(LOCKOUT_MS / 1000);
-    }
-    saveLockout({ attempts, lockedUntil: 0 });
-    return 0;
-  }
-
-  function loadSession() {
-    try {
-      const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.username && parsed.expiresAt && parsed.expiresAt > Date.now()) {
-          return parsed;
-        }
-        sessionStorage.removeItem(SESSION_KEY);
-        localStorage.removeItem(SESSION_KEY);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
   }
 
   function isAuthenticated() {
-    if (!state.session || !state.session.username) return false;
-    if (state.session.expiresAt && state.session.expiresAt <= Date.now()) {
-      logout(true);
-      return false;
+    return Boolean(state.auth && state.auth.authenticated && state.auth.username);
+  }
+
+  async function logout() {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' });
+    } catch {
+      // ignore network errors during logout
     }
-    return true;
-  }
-
-  function saveSession(username, remember) {
-    const ttl = remember ? SESSION_TTL_LONG_MS : SESSION_TTL_SHORT_MS;
-    state.session = {
-      username,
-      loginAt: Date.now(),
-      expiresAt: Date.now() + ttl,
-      remember: Boolean(remember)
-    };
-    const json = JSON.stringify(state.session);
-    sessionStorage.setItem(SESSION_KEY, json);
-    if (remember) localStorage.setItem(SESSION_KEY, json);
-    else localStorage.removeItem(SESSION_KEY);
-  }
-
-  function logout(silent = false) {
-    state.session = null;
-    sessionStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(SESSION_KEY);
+    state.auth.authenticated = false;
+    state.auth.username = null;
     closeModal();
     applyAuthUI();
-    if (!silent) toast('Đã đăng xuất. Chuyển về chế độ chỉ xem.');
+    toast('Đã đăng xuất. Chuyển về chế độ chỉ xem.');
   }
 
   // IMPORTANT: When already authenticated, return true directly (never invoke onAuthorized recursively!).
@@ -267,7 +131,12 @@
     const statusText = document.getElementById('authStatusText');
     if (statusDot) statusDot.classList.toggle('readonly', !authed);
     if (statusText) {
-      statusText.textContent = authed ? t('adminMode', { u: state.session.username }) : t('readOnlyMode');
+      statusText.textContent = authed ? t('adminMode', { u: state.auth.username }) : t('readOnlyMode');
+    }
+
+    const migrateBtn = document.getElementById('actMigrateLocal');
+    if (migrateBtn) {
+      migrateBtn.classList.toggle('hidden', !(authed && hasLegacyLocalData()));
     }
 
     const clanBtn = document.getElementById('btnClanSettings');
@@ -279,6 +148,14 @@
     if (state.selectedId && !document.getElementById('memberDrawer').classList.contains('hidden')) {
       openDrawer(state.selectedId);
     }
+  }
+
+  function validatePasswordStrength(pw) {
+    if (!pw || pw.length < 8) return 'Mật khẩu phải có tối thiểu 8 ký tự.';
+    if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
+      return 'Mật khẩu cần có cả chữ cái và chữ số.';
+    }
+    return '';
   }
 
   function passwordFieldHtml(id, label, autocomplete = 'current-password', placeholder = '') {
@@ -304,10 +181,10 @@
   }
 
   function openSetupAdminModal(onSuccess) {
-    openModal('Thiết lập tài khoản quản trị', `
+    openModal('Thiết lập tài khoản quản trị (Server)', `
       <form id="setupAdminForm" autocomplete="off">
         <div class="auth-hint-box">
-          Chưa có tài khoản quản trị trên trình duyệt này. Vui lòng tự tạo tên đăng nhập và mật khẩu mạnh để bảo vệ quyền chỉnh sửa gia phả.
+          Server chưa có tài khoản quản trị. Vui lòng tạo tên đăng nhập và mật khẩu mạnh — thông tin xác thực được lưu băm <strong>PBKDF2-SHA-256</strong> trong <code>data/auth.json</code> trên server.
         </div>
         <div id="setupError" class="auth-error hidden"></div>
         <div class="form-field" style="margin-bottom:12px;">
@@ -316,10 +193,10 @@
         </div>
         ${passwordFieldHtml('setupPass', 'Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)', 'new-password', 'Nhập mật khẩu mạnh...')}
         ${passwordFieldHtml('setupConfirm', 'Xác nhận mật khẩu', 'new-password', 'Nhập lại mật khẩu...')}
-        <p class="auth-note">Mật khẩu được băm bằng PBKDF2-SHA-256 (100.000 vòng) kèm salt ngẫu nhiên và không bao giờ lưu hoặc hiển thị dạng văn bản thuần.</p>
+        <p class="auth-note">Mật khẩu không bao giờ được lưu dạng văn bản thuần và không thể vượt qua bằng DevTools trình duyệt.</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" id="setupCancel">${escapeHtml(t('cancel'))}</button>
-          <button type="submit" class="btn btn-primary">Tạo tài khoản & Đăng nhập</button>
+          <button type="submit" class="btn btn-primary" id="setupSubmit">Tạo tài khoản & Đăng nhập</button>
         </div>
       </form>
     `);
@@ -352,29 +229,42 @@
         return;
       }
 
-      const salt = randomSalt();
-      const hash = await hashPassword(p, salt);
-      state.auth = { username: u, salt, hash, usingDefaultPassword: false, updatedAt: Date.now() };
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(state.auth));
-      clearLockout();
-      saveSession(u, false);
-      closeModal();
-      applyAuthUI();
-      toast(`Đã tạo tài khoản quản trị (${u}).`, 'success');
-      if (typeof onSuccess === 'function') onSuccess();
+      try {
+        const res = await apiRequest('/api/auth/setup', {
+          method: 'POST',
+          body: JSON.stringify({ username: u, password: p })
+        });
+        if (!res.ok) {
+          errBox.textContent = res.data.error || 'Không thể thiết lập tài khoản.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        state.auth = { configured: true, authenticated: true, username: res.data.username };
+        closeModal();
+        applyAuthUI();
+        toast(`Đã tạo tài khoản quản trị (${res.data.username}).`, 'success');
+        if (typeof onSuccess === 'function') onSuccess();
+      } catch {
+        errBox.textContent = 'Không kết nối được server. Hãy chạy ruby server.rb.';
+        errBox.classList.remove('hidden');
+      }
     });
   }
 
-  function openLoginModal(onSuccess) {
-    if (!state.auth) {
+  async function openLoginModal(onSuccess) {
+    await fetchAuthStatus();
+    if (!state.serverAvailable) {
+      toast('Không kết nối được server Ruby (hãy chạy: ruby server.rb).', 'error');
+      return;
+    }
+    if (!state.auth.configured) {
       openSetupAdminModal(onSuccess);
       return;
     }
 
-    const waitSec = remainingLockoutSeconds();
     openModal('Đăng nhập quản trị', `
       <form id="loginForm" autocomplete="on">
-        <div id="loginError" class="auth-error ${waitSec > 0 ? '' : 'hidden'}">${waitSec > 0 ? `Quá nhiều lần thử sai. Vui lòng thử lại sau ${waitSec} giây.` : ''}</div>
+        <div id="loginError" class="auth-error hidden"></div>
         <div class="form-field" style="margin-bottom:12px;">
           <label class="field-label" for="loginUser">Tên đăng nhập</label>
           <input required class="input-field" id="loginUser" placeholder="Nhập tên đăng nhập..." autocomplete="username" />
@@ -384,7 +274,7 @@
           <input type="checkbox" id="loginRemember" />
           <span>Ghi nhớ đăng nhập trên trình duyệt này (7 ngày)</span>
         </label>
-        <p class="auth-note">Lưu ý ATTT: Ứng dụng lưu dữ liệu cục bộ trên trình duyệt (<code>localStorage</code>); bước đăng nhập giúp khóa giao diện chỉnh sửa và xác thực bằng băm PBKDF2-SHA-256 trên thiết bị này.</p>
+        <p class="auth-note">Xác thực trực tiếp trên server cục bộ bằng cookie phiên <code>HttpOnly; SameSite=Strict</code> và băm PBKDF2-SHA-256. Mọi chỉnh sửa được lưu thẳng vào <code>data/giapha.json</code>.</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" id="loginCancel">${escapeHtml(t('cancel'))}</button>
           <button type="submit" class="btn btn-primary" id="loginSubmitBtn">${escapeHtml(t('loginBtn'))}</button>
@@ -401,106 +291,66 @@
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('loginError');
-      const lockSec = remainingLockoutSeconds();
-      if (lockSec > 0) {
-        errBox.textContent = `Tài khoản đang tạm khóa. Vui lòng thử lại sau ${lockSec} giây.`;
-        errBox.classList.remove('hidden');
-        return;
-      }
-
       const u = userInput.value.trim();
       const p = passInput.value;
       const remember = document.getElementById('loginRemember').checked;
 
-      const auth = state.auth;
-      const passOk = await verifyPassword(p, auth);
-      const userOk = timingSafeEqual(u, auth.username);
-
-      if (!userOk || !passOk) {
-        const lockedFor = recordFailedLogin();
-        const info = loadLockout();
-        errBox.textContent = lockedFor > 0
-          ? `Quá ${MAX_LOGIN_ATTEMPTS} lần thử sai. Tạm khóa đăng nhập trong ${lockedFor} giây.`
-          : `Tên đăng nhập hoặc mật khẩu không đúng (còn ${MAX_LOGIN_ATTEMPTS - info.attempts} lần thử).`;
+      try {
+        const res = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: u, password: p, remember })
+        });
+        if (!res.ok) {
+          errBox.textContent = res.data.error || 'Tên đăng nhập hoặc mật khẩu không đúng.';
+          errBox.classList.remove('hidden');
+          passInput.value = '';
+          passInput.focus();
+          return;
+        }
+        state.auth = { configured: true, authenticated: true, username: res.data.username };
+        await fetchServerData();
+        closeModal();
+        applyAuthUI();
+        refreshAll();
+        toast(`Đăng nhập thành công (${res.data.username}).`, 'success');
+        if (typeof onSuccess === 'function') onSuccess();
+      } catch {
+        errBox.textContent = 'Không kết nối được server.';
         errBox.classList.remove('hidden');
-        passInput.value = '';
-        passInput.focus();
-        return;
       }
-
-      clearLockout();
-
-      // Transparently upgrade legacy SHA-256 hash to PBKDF2-SHA-256 on successful login
-      if (!String(auth.hash).startsWith('pbkdf2:') && window.crypto && crypto.subtle) {
-        const newSalt = randomSalt();
-        const newHash = await hashPassword(p, newSalt);
-        state.auth = { ...auth, salt: newSalt, hash: newHash, updatedAt: Date.now() };
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(state.auth));
-      }
-
-      saveSession(u, remember);
-      closeModal();
-      applyAuthUI();
-
-      if (state.auth.usingDefaultPassword) {
-        toast('Vì lý do an toàn, vui lòng đổi mật khẩu quản trị ngay.', 'info');
-        openChangePasswordModal(true);
-        return;
-      }
-
-      toast(`Đăng nhập thành công (${u}). Bạn có thể chỉnh sửa thông tin.`, 'success');
-      if (typeof onSuccess === 'function') onSuccess();
     });
   }
 
-  function openChangePasswordModal(forceChange = false) {
-    if (!requireAuth(() => openChangePasswordModal(forceChange))) return;
-    openModal(forceChange ? 'Bắt buộc đổi mật khẩu mặc định' : 'Đổi mật khẩu quản trị', `
+  function openChangePasswordModal() {
+    if (!requireAuth(() => openChangePasswordModal())) return;
+    openModal('Đổi mật khẩu quản trị', `
       <form id="changePassForm" autocomplete="off">
-        ${forceChange ? '<div class="auth-hint-box">Tài khoản đang dùng mật khẩu khởi tạo. Vui lòng thiết lập mật khẩu riêng mạnh hơn để đảm bảo an toàn thông tin.</div>' : ''}
         <div id="cpError" class="auth-error hidden"></div>
         <div class="form-field" style="margin-bottom:12px;">
           <label class="field-label" for="cpUsername">Tên đăng nhập</label>
-          <input required minlength="3" class="input-field" id="cpUsername" value="${escapeHtml(state.auth?.username || '')}" autocomplete="username" />
+          <input required minlength="3" class="input-field" id="cpUsername" value="${escapeHtml(state.auth.username || '')}" autocomplete="username" />
         </div>
         ${passwordFieldHtml('cpOld', 'Mật khẩu hiện tại', 'current-password', 'Nhập mật khẩu hiện tại...')}
         ${passwordFieldHtml('cpNew', 'Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)', 'new-password', 'Nhập mật khẩu mới...')}
         ${passwordFieldHtml('cpConfirm', 'Xác nhận mật khẩu mới', 'new-password', 'Nhập lại mật khẩu mới...')}
         <div class="modal-actions">
-          ${forceChange ? '' : `<button type="button" class="btn btn-outline" id="cpCancel">${escapeHtml(t('cancel'))}</button>`}
+          <button type="button" class="btn btn-outline" id="cpCancel">${escapeHtml(t('cancel'))}</button>
           <button type="submit" class="btn btn-primary">Cập nhật mật khẩu</button>
         </div>
       </form>
     `);
 
     bindPasswordToggles(document.getElementById('modalBody'));
-    const cancelBtn = document.getElementById('cpCancel');
-    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    document.getElementById('cpCancel').addEventListener('click', closeModal);
     document.getElementById('cpOld').focus();
 
     document.getElementById('changePassForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('cpError');
-      const auth = state.auth;
       const oldPass = document.getElementById('cpOld').value;
       const newUser = document.getElementById('cpUsername').value.trim();
       const newPass = document.getElementById('cpNew').value;
       const confirmPass = document.getElementById('cpConfirm').value;
-
-      if (newUser.length < 3 || /\s/.test(newUser)) {
-        errBox.textContent = 'Tên đăng nhập tối thiểu 3 ký tự và không chứa khoảng trắng.';
-        errBox.classList.remove('hidden');
-        return;
-      }
-
-      const oldOk = await verifyPassword(oldPass, auth);
-      if (!oldOk) {
-        errBox.textContent = 'Mật khẩu hiện tại không đúng.';
-        errBox.classList.remove('hidden');
-        document.getElementById('cpOld').value = '';
-        document.getElementById('cpOld').focus();
-        return;
-      }
 
       const pwErr = validatePasswordStrength(newPass);
       if (pwErr) {
@@ -519,14 +369,35 @@
         return;
       }
 
-      const newSalt = randomSalt();
-      const newHash = await hashPassword(newPass, newSalt);
-      state.auth = { username: newUser, salt: newSalt, hash: newHash, usingDefaultPassword: false, updatedAt: Date.now() };
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(state.auth));
-      saveSession(newUser, Boolean(state.session?.remember));
-      closeModal();
-      applyAuthUI();
-      toast('Đã đổi mật khẩu quản trị thành công.', 'success');
+      try {
+        const res = await apiRequest('/api/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({ newUsername: newUser, oldPassword: oldPass, newPassword: newPass })
+        });
+        if (res.status === 401) {
+          state.auth.authenticated = false;
+          state.auth.username = null;
+          closeModal();
+          applyAuthUI();
+          toast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'error');
+          openLoginModal();
+          return;
+        }
+        if (!res.ok) {
+          errBox.textContent = res.data.error || 'Không thể đổi mật khẩu.';
+          errBox.classList.remove('hidden');
+          document.getElementById('cpOld').value = '';
+          document.getElementById('cpOld').focus();
+          return;
+        }
+        state.auth.username = res.data.username;
+        closeModal();
+        applyAuthUI();
+        toast('Đã đổi mật khẩu quản trị trên server thành công.', 'success');
+      } catch {
+        errBox.textContent = 'Không kết nối được server.';
+        errBox.classList.remove('hidden');
+      }
     });
   }
 
@@ -534,37 +405,42 @@
     return JSON.parse(JSON.stringify(obj));
   }
 
-  function loadData() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.clan && Array.isArray(parsed.members)) {
-          return {
-            clan: parsed.clan,
-            members: parsed.members,
-            events: Array.isArray(parsed.events) ? parsed.events : []
-          };
-        }
-      }
-    } catch (err) {
-      console.warn('Could not load saved Gia Phả data:', err);
+  async function saveData(silent = false) {
+    if (!isAuthenticated()) {
+      toast('Vui lòng đăng nhập để lưu thay đổi.', 'error');
+      openLoginModal();
+      return false;
     }
-    return clone(window.DEFAULT_GIAPHA_DATA);
-  }
-
-  function saveData(silent = false) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+      const res = await apiRequest('/api/data', {
+        method: 'PUT',
+        body: JSON.stringify({ data: state.data })
+      });
+      if (res.status === 401) {
+        state.auth.authenticated = false;
+        state.auth.username = null;
+        applyAuthUI();
+        toast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để lưu.', 'error');
+        openLoginModal();
+        return false;
+      }
+      if (!res.ok) {
+        toast(res.data.error || 'Không thể lưu dữ liệu lên server.', 'error');
+        return false;
+      }
       if (!silent) {
-        const el = document.getElementById('saveIndicator');
+        const el = document.getElementById('authStatusText');
         if (el) {
-          el.classList.add('saved-pulse');
-          setTimeout(() => el.classList.remove('saved-pulse'), 600);
+          el.textContent = `Đã lưu · ${state.auth.username}`;
+          setTimeout(() => {
+            if (isAuthenticated()) el.textContent = t('adminMode', { u: state.auth.username });
+          }, 1800);
         }
       }
-    } catch (err) {
-      toast('Không thể lưu vào trình duyệt (có thể ảnh quá lớn).', 'error');
+      return true;
+    } catch {
+      toast('Không kết nối được server để lưu dữ liệu (data/giapha.json).', 'error');
+      return false;
     }
   }
 
@@ -748,7 +624,7 @@
     if (langBtn) langBtn.textContent = state.lang === 'vi' ? 'VI / EN' : 'EN / VI';
     const statusText = document.getElementById('authStatusText');
     if (statusText) {
-      statusText.textContent = isAuthenticated() ? t('adminMode', { u: state.session.username }) : t('readOnlyMode');
+      statusText.textContent = isAuthenticated() ? t('adminMode', { u: state.auth.username }) : t('readOnlyMode');
     }
   }
 
@@ -2302,6 +2178,35 @@
       popover.classList.add('hidden');
       openChangePasswordModal();
     });
+    const migrateBtn = document.getElementById('actMigrateLocal');
+    if (migrateBtn) {
+      migrateBtn.addEventListener('click', async () => {
+        popover.classList.add('hidden');
+        if (!requireAuth()) return;
+        try {
+          const raw = localStorage.getItem(LEGACY_LOCAL_DATA_KEY);
+          if (!raw) return toast('Không tìm thấy dữ liệu cũ trong trình duyệt này.');
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.clan || !Array.isArray(parsed.members)) {
+            return toast('Dữ liệu cũ không hợp lệ.', 'error');
+          }
+          state.data = {
+            clan: parsed.clan,
+            members: parsed.members,
+            events: Array.isArray(parsed.events) ? parsed.events : []
+          };
+          const ok = await saveData();
+          if (ok) {
+            localStorage.removeItem(LEGACY_LOCAL_DATA_KEY);
+            applyAuthUI();
+            refreshAll();
+            toast(`Đã đồng bộ ${state.data.members.length} thành viên lên server (data/giapha.json).`, 'success');
+          }
+        } catch {
+          toast('Không thể đọc dữ liệu cũ từ trình duyệt.', 'error');
+        }
+      });
+    }
     document.getElementById('actResetSample').addEventListener('click', () => {
       popover.classList.add('hidden');
       if (!requireAuth()) return;
@@ -2487,11 +2392,16 @@
   }
 
   // ==================== INIT ====================
-  function init() {
+  async function init() {
+    clearLegacyClientAuthStorage();
     initTreePanZoom();
     bindEvents();
+    await Promise.all([fetchAuthStatus(), fetchServerData()]);
     applyAuthUI();
     refreshAll();
+    if (!state.serverAvailable) {
+      toast('Đang xem dữ liệu mẫu ngoại tuyến. Chạy "ruby server.rb" để đồng bộ và đăng nhập.', 'info');
+    }
   }
 
   if (document.readyState === 'loading') {
